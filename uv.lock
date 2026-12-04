@@ -103,7 +103,7 @@ dev = [
     { name = "pyrolyze-dearpygui", editable = "../pyrolyze-dearpygui" },
     { name = "pyrolyze-qt6", editable = "../pyrolyze-qt6" },
     { name = "pyrolyze-tk", editable = "../pyrolyze-tk" },
-    { name = "setuptools", specifier = ">=68" },
+    { name = "setuptools", specifier = ">=77" },
     { name = "wheel" },
 ]
 
