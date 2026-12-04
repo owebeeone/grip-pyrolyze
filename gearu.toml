@@ -1,0 +1,22 @@
+[project]
+name = "grip-pyrolyze"
+branch = "main"
+remote = "origin"
+tag_prefix = "v"
+github_repo = "owebeeone/grip-pyrolyze"
+
+[python]
+version = "static"
+manifest = "pyproject.toml"
+
+[release]
+# Builds, tests against the built wheel with published dependencies only, and
+# smoke-tests fresh wheel/sdist installs. Release dependencies first.
+checks = [
+    ["uv", "run", "--no-project", "--python", "3.12", "python", "scripts/check_release.py"],
+]
+github_notes = """
+grip-pyrolyze {tag}: GRIP integration for PyRolyze (use_grip, define_grip, named child contexts). See docs/UserGuide.md.
+The GitHub Release starts .github/workflows/publish.yml, which reruns the
+release checks and uploads through PyPI trusted publishing.
+"""
