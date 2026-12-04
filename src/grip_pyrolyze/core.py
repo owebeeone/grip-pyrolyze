@@ -19,8 +19,6 @@ GRIP_DEFAULT_GROK = Grok(registry=GRIP_DEFAULT_REGISTRY)
 
 define_grip = GRIP_DEFAULT_REGISTRY.add
 
-_NAMED_CHILD_CONTEXTS: dict[tuple[int, int, str, int], GripContext] = {}
-
 @dataclass(slots=True)
 class GripPyrolyzeSession:
     grok: Grok = field(default_factory=lambda: GRIP_DEFAULT_GROK)
@@ -91,15 +89,9 @@ def _get_or_create_named_child_context(
     *,
     priority: int,
 ) -> GripContext:
-    consumer_ctx = parent_ctx.get_grip_consumer_context()
-    cache_key = (id(parent_ctx.get_grok()), id(consumer_ctx), context_name, priority)
-    existing = _NAMED_CHILD_CONTEXTS.get(cache_key)
-    if existing is not None:
-        return existing
-
-    child = consumer_ctx.create_child(priority=priority)
-    _NAMED_CHILD_CONTEXTS[cache_key] = child
-    return child
+    # grip-py caches named children weakly on the parent; the caller owns the child.
+    key = context_name if priority == 0 else f"{context_name}@{priority}"
+    return parent_ctx.get_grip_consumer_context().get_or_create_child_context(key, priority=priority)
 
 
 @pyrolyze

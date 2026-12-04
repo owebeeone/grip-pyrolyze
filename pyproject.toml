@@ -21,12 +21,17 @@ dependencies = [
   "pyrolyze",
 ]
 
+[dependency-groups]
+# The user guide example renders through the Qt 6 backend.
+dev = ["pyrolyze-qt6"]
+
 [tool.uv]
 exclude-newer = "1 week"
 
 [tool.uv.sources]
 grip-py = { path = "../grip-py", editable = true }
 pyrolyze = { path = "../pyrolyze", editable = true }
+pyrolyze-qt6 = { path = "../pyrolyze-qt6", editable = true }
 
 [project.urls]
 Homepage = "https://github.com/owebeeone/grip-pyrolyze"

@@ -11,6 +11,11 @@ Python package for GRIP integration with [PyRolyze](https://github.com/owebeeone
 
 `grip_pyrolyze.core.use_grip` mirrors `pyrolyze.hooks.use_state` (same `PlainCallRuntimeContext` signature) but stores each value in a `grip-py` atom tap registered on a per–`RenderContext` GRIP session (`AppContextKey`). PyRolyze examples can `from grip_pyrolyze import use_grip` and compile like `use_state`.
 
+## User guide
+
+[docs/UserGuide.md](docs/UserGuide.md) covers building user interfaces with
+grip-py, grip-pyrolyze and PyRolyze together.
+
 ## Local development
 
 ```bash

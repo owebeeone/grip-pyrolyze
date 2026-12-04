@@ -166,25 +166,52 @@ def test_use_grip_falls_back_to_session_main_presentation_context() -> None:
 
 
 def test_use_grip_child_context_accepts_explicit_parent_without_runtime() -> None:
+    from grip_py import Grok, GripRegistry
     from grip_pyrolyze.core import use_grip_child_context
 
-    parent = FakeGripContext(grok=FakeGrok(), consumer_context=FakeConsumerContext("parent"))
+    grok = Grok(GripRegistry())
+    parent = grok.main_presentation_context
 
     child = use_grip_child_context("weather:A", ctx=parent)
 
-    assert child == "child:parent:0:1"
-    assert parent.consumer_context.create_child_calls == [0]
+    assert [link.ctx for link in child.get_parents()] == [parent]
+    grok.close()
 
 
 def test_use_grip_child_context_reuses_named_child_for_same_parent() -> None:
+    from grip_py import Grok, GripRegistry
     from grip_pyrolyze.core import use_grip_child_context
 
-    parent = FakeGripContext(grok=FakeGrok(), consumer_context=FakeConsumerContext("parent"))
+    grok = Grok(GripRegistry())
+    parent = grok.main_presentation_context
+    other_parent = grok.main_home_context
 
     first = use_grip_child_context("weather:A", ctx=parent)
-    second = use_grip_child_context("weather:A", ctx=parent)
-    third = use_grip_child_context("weather:B", ctx=parent)
 
-    assert first == second
-    assert third != first
-    assert parent.consumer_context.create_child_calls == [0, 0]
+    assert use_grip_child_context("weather:A", ctx=parent) is first
+    assert use_grip_child_context("weather:B", ctx=parent) is not first
+    assert use_grip_child_context("weather:A", ctx=parent, priority=1) is not first
+    assert use_grip_child_context("weather:A", ctx=other_parent) is not first
+    # Shares grip-py's per-parent cache, so both helpers agree on a name.
+    assert parent.get_or_create_child_context("weather:A") is first
+    grok.close()
+
+
+def test_use_grip_child_context_does_not_keep_closed_groks_alive() -> None:
+    import gc
+
+    from grip_py import GrokImpl, Grok, GripRegistry
+    from grip_pyrolyze.core import use_grip_child_context
+
+    def live_groks() -> int:
+        gc.collect()
+        return sum(isinstance(item, GrokImpl) for item in gc.get_objects())
+
+    before = live_groks()
+    for _ in range(5):
+        grok = Grok(GripRegistry())
+        use_grip_child_context("pane", ctx=grok.main_presentation_context)
+        grok.close()
+        del grok
+
+    assert live_groks() == before
