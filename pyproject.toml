@@ -17,8 +17,8 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-  "grip-core-py",
-  "pyrolyze",
+  "grip-core-py>=0.1.0rc1,<0.2",
+  "pyrolyze>=0.1.0rc3,<0.2",
 ]
 
 [dependency-groups]
