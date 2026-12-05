@@ -107,20 +107,20 @@ Conceptually:
 @pyrolyze
 def push_grip_context(
     context_name: str,
-    func: PyrolyzeComponent,
+    func: ComponentRef[...],
     **kwargs,
 ) -> None:
     next_ctx = use_grip_child_context(context_name)
     with app_context_override[GRIP_CONTEXT_KEY](next_ctx):
-        component(func, **kwargs)
+        func(**kwargs)
 ```
 
 The implementation follows this shape. `use_grip_child_context` resolves the
 named child with grip-core's
 `get_grip_consumer_context().get_or_create_child_context(name, priority=...)`,
-which caches children weakly per parent. Until the compiler lowers
-`component(func, **kwargs)` the keyword arguments ride on a private wrapper of
-`func`.
+which caches children weakly per parent. The compiler lowers the
+`func(**kwargs)` forwarding call directly, so the child re-renders only when a
+forwarded keyword argument changes.
 
 The real implementation details can vary, but the behavior should be:
 
