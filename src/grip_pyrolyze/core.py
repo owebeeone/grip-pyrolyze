@@ -62,18 +62,12 @@ class GripPyrolyzeSession:
     host_app: object | None = None
 
 
-# Set only while install_grip_session hands its session to the store's factory call.
-_pending_session = threading.local()
-
-
 def _session_factory(_host_app: object | None) -> GripPyrolyzeSession:
-    session = getattr(_pending_session, "value", None)
-    if session is None:
-        raise RuntimeError(
-            "grip-pyrolyze session is not installed; call "
-            "install_grip_session(store, grok) before rendering"
-        )
-    return cast(GripPyrolyzeSession, session)
+    # install_grip_session provides the value; the factory only runs when it was skipped.
+    raise RuntimeError(
+        "grip-pyrolyze session is not installed; call "
+        "install_grip_session(store, grok) before rendering"
+    )
 
 
 def _missing_ambient_grip_context(_host_app: object | None) -> GripContextLike:
@@ -123,14 +117,7 @@ def install_grip_session(
         ),
         host_app=store.host_app,
     )
-    # The store has no public setter: its own get() records the value through
-    # the key's factory, which returns the session pending on this thread.
-    _pending_session.value = session
-    try:
-        installed = store.get(GRIP_PYROLYZE_SESSION_KEY)
-    finally:
-        _pending_session.value = None
-    return installed
+    return store.provide(GRIP_PYROLYZE_SESSION_KEY, session)
 
 
 def use_grip_app_context(
