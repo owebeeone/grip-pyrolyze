@@ -27,8 +27,8 @@ classifiers = [
 # >=0.1.0 for the grip-pyrolyze final: a pre-release floor opts the specifier
 # into pre-releases, so pip would prefer 0.1.1rc1 over 0.1.0.
 dependencies = [
-  "grip-core-py>=0.1.0rc1,<0.2",
-  "pyrolyze>=0.1.0rc3,<0.2",
+  "grip-core-py>=0.1.0rc2,<0.2",
+  "pyrolyze>=0.1.0rc4,<0.2",
 ]
 
 [dependency-groups]
