@@ -7,13 +7,15 @@ real ``RenderContext`` so pyrolyze itself injects the runtime context.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from textwrap import dedent
 from typing import Any
 
 import pytest
-from grip_core import Grip, GripContext, GripRegistry, Grok, create_atom_value_tap
+from grip_core import AtomValueTap, Grip, GripContext, GripRegistry, Grok, create_atom_value_tap
 from pyrolyze.compiler import load_transformed_namespace
 from pyrolyze.runtime import AppContextStore, RenderContext, dirtyof
 
@@ -26,6 +28,7 @@ class GripSetup:
     grip: Grip[str]
     main_context: GripContext
     pane_context: GripContext
+    pane_tap: AtomValueTap
 
 
 @pytest.fixture
@@ -37,14 +40,22 @@ def grip_setup() -> Iterator[GripSetup]:
     main_context.register_tap(create_atom_value_tap(grip, initial="main"))
     # The child that use_grip_child_context("pane") resolves under the main context.
     pane_context = main_context.get_or_create_child_context("pane")
-    pane_context.register_tap(create_atom_value_tap(grip, initial="pane"))
+    pane_tap = create_atom_value_tap(grip, initial="pane")
+    pane_context.register_tap(pane_tap)
     try:
-        yield GripSetup(grok=grok, grip=grip, main_context=main_context, pane_context=pane_context)
+        yield GripSetup(
+            grok=grok,
+            grip=grip,
+            main_context=main_context,
+            pane_context=pane_context,
+            pane_tap=pane_tap,
+        )
     finally:
         grok.close()
 
 
-def _render(setup: GripSetup, source: str, component: str, **globals_: Any) -> None:
+@contextmanager
+def _mounted(setup: GripSetup, source: str, component: str, **globals_: Any) -> Iterator[RenderContext]:
     namespace = load_transformed_namespace(
         dedent(source),
         module_name=f"tests._rr_l18_{component}",
@@ -63,15 +74,14 @@ def _render(setup: GripSetup, source: str, component: str, **globals_: Any) -> N
     ctx = RenderContext(app_context_store=store)
     try:
         ctx.mount(lambda: root._pyrolyze_meta._func(ctx, dirtyof()))  # type: ignore[attr-defined]
+        yield ctx
     finally:
         ctx.close_app_contexts()
 
 
 def test_use_grip_without_ctx_reads_the_session_presentation_context(grip_setup: GripSetup) -> None:
     seen: list[object] = []
-    _render(
-        grip_setup,
-        """
+    source = """
         from grip_pyrolyze import use_grip
         from pyrolyze.api import pyrolyze
 
@@ -79,19 +89,16 @@ def test_use_grip_without_ctx_reads_the_session_presentation_context(grip_setup:
         def leaf() -> None:
             value = use_grip(G)
             seen.append(value)
-        """,
-        "leaf",
-        seen=seen,
-    )
+        """
+    with _mounted(grip_setup, source, "leaf", seen=seen):
+        pass
 
     assert seen == ["main"]
 
 
 def test_use_grip_app_context_returns_the_session_presentation_context(grip_setup: GripSetup) -> None:
     seen: list[object] = []
-    _render(
-        grip_setup,
-        """
+    source = """
         from grip_pyrolyze import use_grip_app_context
         from pyrolyze.api import pyrolyze
 
@@ -99,19 +106,16 @@ def test_use_grip_app_context_returns_the_session_presentation_context(grip_setu
         def helpers() -> None:
             ambient = use_grip_app_context()
             seen.append(ambient)
-        """,
-        "helpers",
-        seen=seen,
-    )
+        """
+    with _mounted(grip_setup, source, "helpers", seen=seen):
+        pass
 
     assert seen == [grip_setup.main_context]
 
 
 def test_use_grip_child_context_resolves_a_named_child_of_the_ambient_context(grip_setup: GripSetup) -> None:
     seen: list[object] = []
-    _render(
-        grip_setup,
-        """
+    source = """
         from grip_pyrolyze import use_grip_child_context
         from pyrolyze.api import pyrolyze
 
@@ -119,20 +123,16 @@ def test_use_grip_child_context_resolves_a_named_child_of_the_ambient_context(gr
         def helpers() -> None:
             child = use_grip_child_context("pane")
             seen.append(child)
-        """,
-        "helpers",
-        seen=seen,
-    )
+        """
+    with _mounted(grip_setup, source, "helpers", seen=seen):
+        pass
 
     assert seen == [grip_setup.pane_context]
 
 
-@pytest.mark.xfail(strict=True, reason="GP-2: push_grip_context passes a None runtime context")
 def test_push_grip_context_renders_the_child_under_the_named_child_context(grip_setup: GripSetup) -> None:
     seen: list[tuple[str, object]] = []
-    _render(
-        grip_setup,
-        """
+    source = """
         from grip_pyrolyze import push_grip_context, use_grip
         from pyrolyze.api import pyrolyze
 
@@ -145,9 +145,71 @@ def test_push_grip_context_renders_the_child_under_the_named_child_context(grip_
         def pushed() -> None:
             leaf("outside")
             push_grip_context("pane", leaf, label="inside")
-        """,
-        "pushed",
-        seen=seen,
-    )
+        """
+    with _mounted(grip_setup, source, "pushed", seen=seen):
+        pass
 
     assert seen == [("outside", "main"), ("inside", "pane")]
+
+
+def test_push_grip_context_rerenders_the_child_when_a_forwarded_kwarg_changes(grip_setup: GripSetup) -> None:
+    seen: list[tuple[str, object]] = []
+    setters: list[Callable[[str], None]] = []
+    tokens: list[object] = []
+    source = """
+        from grip_pyrolyze import push_grip_context, use_grip
+        from pyrolyze.api import pyrolyze, use_state
+
+        @pyrolyze
+        def leaf(label: str) -> None:
+            value = use_grip(G)
+            mount_token, _set_token = use_state(object())
+            seen.append((label, value))
+            tokens.append(mount_token)
+
+        @pyrolyze
+        def pushed() -> None:
+            label, set_label = use_state("first")
+            setters.append(set_label)
+            push_grip_context("pane", leaf, label=label)
+        """
+    with _mounted(grip_setup, source, "pushed", seen=seen, setters=setters, tokens=tokens) as ctx:
+        assert seen == [("first", "pane")]
+
+        setters[-1]("second")
+        ctx.run_pending_invalidations()
+
+    assert seen == [("first", "pane"), ("second", "pane")]
+    # Re-rendered in place, not remounted: the child's local state survives.
+    assert len(tokens) == 2 and tokens[0] is tokens[1]
+
+
+def test_push_grip_context_child_reacts_to_its_child_context_grip(grip_setup: GripSetup) -> None:
+    seen: list[object] = []
+    source = """
+        from grip_pyrolyze import push_grip_context, use_grip
+        from pyrolyze.api import pyrolyze
+
+        @pyrolyze
+        def leaf() -> None:
+            value = use_grip(G)
+            seen.append(value)
+
+        @pyrolyze
+        def pushed() -> None:
+            push_grip_context("pane", leaf)
+        """
+    with _mounted(grip_setup, source, "pushed", seen=seen) as ctx:
+        posted: list[Callable[[], None]] = []
+        # Grip notifies from its async thread; run the posted flushes here.
+        ctx.set_flush_poster(posted.append)
+        assert seen == ["pane"]
+
+        grip_setup.pane_tap.set("pane-updated")
+        deadline = time.monotonic() + 2.0
+        while seen[-1] != "pane-updated" and time.monotonic() < deadline:
+            while posted:
+                posted.pop(0)()
+            time.sleep(0.01)
+
+    assert seen == ["pane", "pane-updated"]

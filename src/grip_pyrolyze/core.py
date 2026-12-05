@@ -3,14 +3,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Callable, TypeVar, cast
 
 from grip_core import Drip, Grip, GripContext, GripContextLike, GripRegistry, Grok
-from pyrolyze.api import app_context_override, pyrolyze
+from pyrolyze.api import app_context_override, component, pyrolyze, pyrolyze_slotted
 # Hook parameters are annotated with SlotRuntimeContext itself: under postponed
 # annotations pyrolyze matches the injected parameter by that class name.
-from pyrolyze.runtime import AppContextKey, ExternalStoreRef, SlotRuntimeContext
+from pyrolyze.runtime import (
+    AppContextKey,
+    ExternalStoreRef,
+    PyrolyzeWrap,
+    ResolvedPyrolyzeCall,
+    SlotRuntimeContext,
+)
 
 
 T = TypeVar("T")
@@ -69,6 +76,9 @@ def use_grip_app_context(
     return _resolve_ambient_context(__pyrolyze_ctx)
 
 
+# Marked slotted so push_grip_context below, in this module, slots the call and
+# pyrolyze injects the runtime context (importers already detect it by annotation).
+@pyrolyze_slotted
 def use_grip_child_context(
     context_name: str,
     *,
@@ -96,16 +106,50 @@ def _get_or_create_named_child_context(
     return parent_ctx.get_grip_consumer_context().get_or_create_child_context(key, priority=priority)
 
 
+@dataclass(frozen=True, slots=True)
+class _ForwardedKwargsCall(PyrolyzeWrap):
+    """Carries push_grip_context's ``**kwargs`` to the child component call.
+
+    The compiler does not lower ``component(func, **kwargs)``, so the kwargs ride
+    on the wrapped callable and are restored when the runtime resolves the call.
+    """
+
+    forwarded_kwargs: Mapping[str, Any] = field(default_factory=dict)
+
+    def __hash__(self) -> int:
+        # Consistent with the generated __eq__; the kwargs values may be unhashable.
+        return hash(self.func)
+
+    def resolve(
+        self,
+        *,
+        args: tuple[Any, ...],
+        kwargs: Mapping[str, Any],
+    ) -> ResolvedPyrolyzeCall:
+        return ResolvedPyrolyzeCall(
+            func=self.func,
+            args=args,
+            kwargs={**self.forwarded_kwargs, **kwargs},
+        )
+
+
+# Slotted so the wrapper is rebuilt, and the child marked dirty, only when the
+# component or its forwarded kwargs compare unequal to the previous render's.
+@pyrolyze_slotted
+def _forward_kwargs(func: Callable[..., None], kwargs: Mapping[str, Any]) -> _ForwardedKwargsCall:
+    return _ForwardedKwargsCall(func, forwarded_kwargs=dict(kwargs))
+
+
 @pyrolyze
 def push_grip_context(
     context_name: str,
     func: Callable[..., None],
     **kwargs: Any,
 ) -> None:
-    __pyrolyze_ctx = cast(SlotRuntimeContext | None, kwargs.pop("__pyrolyze_ctx", None))
-    next_ctx = use_grip_child_context(context_name, __pyrolyze_ctx=cast(Any, __pyrolyze_ctx))
+    next_ctx = use_grip_child_context(context_name)
+    child = _forward_kwargs(func, kwargs)
     with app_context_override[GRIP_LOCAL_CONTEXT](next_ctx):
-        func(**kwargs)
+        component(child)
 
 
 def use_grip(
