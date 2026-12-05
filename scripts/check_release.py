@@ -1,8 +1,8 @@
 """Release checks run by Gearu against an isolated candidate checkout.
 
-Builds the distributions, validates their metadata, runs the test suite against
-the built wheel with published dependencies only, and smoke-tests fresh wheel and
-sdist installations outside the checkout.
+Builds the distributions, validates their metadata, runs a copy of the test
+suite outside the checkout against the built wheel with published dependencies
+only, and smoke-tests fresh wheel and sdist installations outside the checkout.
 """
 
 from __future__ import annotations
@@ -26,6 +26,14 @@ grok = Grok(GRIP_DEFAULT_REGISTRY)
 child = use_grip_child_context("pane", ctx=grok.main_presentation_context)
 assert grok.query(grip, child).get() == 3
 grok.close()
+"""
+# The tests run from a copy outside the checkout, so this must find the wheel.
+FROM_WHEEL = r"""
+import pathlib, sys
+import grip_pyrolyze
+location = pathlib.Path(grip_pyrolyze.__file__).resolve()
+checkout = pathlib.Path(sys.argv[1]).resolve()
+assert checkout not in location.parents, f"grip_pyrolyze imported from the checkout: {location}"
 """
 
 
@@ -64,8 +72,13 @@ def main() -> None:
     run(uv_run(BUILD_PYTHON, ["build==1.6.1"]) + ["-m", "build", "--outdir", str(DIST)])
     wheel, sdist = artifact("*.whl"), artifact("*.tar.gz")
     run(uv_run(BUILD_PYTHON, ["twine==7.0.0"]) + ["-m", "twine", "check", "--strict", wheel, sdist])
-    for python in PYTHONS:
-        run(uv_run(python, [wheel, *TEST_REQUIREMENTS]) + ["-m", "pytest", "-q", "-p", "no:cacheprovider"])
+    with tempfile.TemporaryDirectory() as outside:
+        # A copy of tests/ outside the checkout, so nothing imports src/.
+        shutil.copytree(ROOT / "tests", Path(outside) / "tests")
+        for python in PYTHONS:
+            tested = uv_run(python, [wheel, *TEST_REQUIREMENTS])
+            run(tested + ["-c", FROM_WHEEL, str(ROOT)], cwd=Path(outside))
+            run(tested + ["-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"], cwd=Path(outside))
     with tempfile.TemporaryDirectory() as outside:
         for distribution in (wheel, sdist):
             run(uv_run(BUILD_PYTHON, [distribution]) + ["-I", "-c", SMOKE], cwd=Path(outside))

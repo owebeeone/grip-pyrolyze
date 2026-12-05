@@ -11,11 +11,21 @@ authors = [
 description = "GRIP integration and helpers for PyRolyze."
 readme = "README.md"
 requires-python = ">=3.12"
+license = "LGPL-2.1-or-later"
+license-files = ["LICENSE"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: GNU Lesser General Public License v2 or later (LGPLv2+)",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Operating System :: OS Independent",
+    "Typing :: Typed",
 ]
+# The floors are release candidates until the finals exist. Raise both to
+# >=0.1.0 for the grip-pyrolyze final: a pre-release floor opts the specifier
+# into pre-releases, so pip would prefer 0.1.1rc1 over 0.1.0.
 dependencies = [
   "grip-core-py>=0.1.0rc1,<0.2",
   "pyrolyze>=0.1.0rc3,<0.2",
@@ -48,6 +58,19 @@ dependencies = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/grip_pyrolyze"]
 
+[tool.hatch.build.targets.sdist]
+# Only what builds the wheel and runs the tests; no lock, agent notes,
+# release tooling or developer docs.
+include = [
+    "/src",
+    "/tests",
+    "/docs/UserGuide.md",
+    "/README.md",
+    "/LICENSE",
+    "/pyproject.toml",
+]
+
 [tool.pytest.ini_options]
+# No pythonpath: tests import the installed grip_pyrolyze (editable in
+# development, the built wheel in scripts/check_release.py).
 testpaths = ["tests"]
-pythonpath = ["src"]
