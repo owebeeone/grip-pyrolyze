@@ -1,7 +1,7 @@
 """GP-1 / GP-2: the ambient-context hooks work in real renders, without an explicit ctx.
 
-Each test compiles a small ``@pyrolyze`` module, installs the GRIP session the way
-``grip-py-demo`` does (``src/grip_pyrolyze_demo/main.py``), and mounts it in a
+Each test compiles a small ``@pyrolyze`` module, installs the GRIP session with
+``install_grip_session``, and mounts it in a
 real ``RenderContext`` so pyrolyze itself injects the runtime context.
 """
 
@@ -19,7 +19,7 @@ from grip_core import AtomValueTap, Grip, GripContext, GripRegistry, Grok, creat
 from pyrolyze.compiler import load_transformed_namespace
 from pyrolyze.runtime import AppContextStore, RenderContext, dirtyof
 
-from grip_pyrolyze import GRIP_PYROLYZE_SESSION_KEY, GripPyrolyzeSession
+from grip_pyrolyze import install_grip_session
 
 
 @dataclass(slots=True)
@@ -64,13 +64,7 @@ def _mounted(setup: GripSetup, source: str, component: str, **globals_: Any) -> 
     root = namespace[component]
 
     store = AppContextStore(host_app=None)
-    # Mirrors grip-py-demo's session install until a public installer exists (GP-4).
-    store._values[GRIP_PYROLYZE_SESSION_KEY] = GripPyrolyzeSession(
-        grok=setup.grok,
-        main_home_context=setup.grok.main_home_context,
-        main_presentation_context=setup.main_context,
-    )
-    store._creation_order.append(GRIP_PYROLYZE_SESSION_KEY)
+    install_grip_session(store, setup.grok, main_presentation_context=setup.main_context)
     ctx = RenderContext(app_context_store=store)
     try:
         ctx.mount(lambda: root._pyrolyze_meta._func(ctx, dirtyof()))  # type: ignore[attr-defined]

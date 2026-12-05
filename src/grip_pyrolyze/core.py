@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Callable, TypeVar, cast
@@ -13,6 +14,7 @@ from pyrolyze.api import app_context_override, component, pyrolyze, pyrolyze_slo
 # annotations pyrolyze matches the injected parameter by that class name.
 from pyrolyze.runtime import (
     AppContextKey,
+    AppContextStore,
     ExternalStoreRef,
     PyrolyzeWrap,
     ResolvedPyrolyzeCall,
@@ -24,24 +26,54 @@ T = TypeVar("T")
 
 
 GRIP_DEFAULT_REGISTRY = GripRegistry()
-GRIP_DEFAULT_GROK = Grok(registry=GRIP_DEFAULT_REGISTRY)
 
 define_grip = GRIP_DEFAULT_REGISTRY.add
 
+# Building a Grok starts grip-core's shared async-loop thread and creates its
+# root contexts, so the default one is built on first use, not at import.
+_default_grok: Grok | None = None
+_default_grok_lock = threading.Lock()
+
+
+def _get_default_grok() -> Grok:
+    global _default_grok
+    with _default_grok_lock:
+        if _default_grok is None:
+            _default_grok = Grok(registry=GRIP_DEFAULT_REGISTRY)
+        return _default_grok
+
+
+def __getattr__(name: str) -> Any:
+    # GRIP_DEFAULT_GROK is a lazily created module attribute (PEP 562).
+    if name == "GRIP_DEFAULT_GROK":
+        return _get_default_grok()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 @dataclass(slots=True)
 class GripPyrolyzeSession:
-    grok: Grok = field(default_factory=lambda: GRIP_DEFAULT_GROK)
+    grok: Grok = field(default_factory=lambda: _get_default_grok())
     main_home_context: GripContext = field(
-        default_factory=lambda: GRIP_DEFAULT_GROK.main_home_context,
+        default_factory=lambda: _get_default_grok().main_home_context,
     )
     main_presentation_context: GripContext = field(
-        default_factory=lambda: GRIP_DEFAULT_GROK.main_presentation_context,
+        default_factory=lambda: _get_default_grok().main_presentation_context,
     )
     host_app: object | None = None
 
 
-def _missing_session(_host_app: object | None) -> GripPyrolyzeSession:
-    raise RuntimeError("grip-pyrolyze session is not configured")
+# Set only while install_grip_session hands its session to the store's factory call.
+_pending_session = threading.local()
+
+
+def _session_factory(_host_app: object | None) -> GripPyrolyzeSession:
+    session = getattr(_pending_session, "value", None)
+    if session is None:
+        raise RuntimeError(
+            "grip-pyrolyze session is not installed; call "
+            "install_grip_session(store, grok) before rendering"
+        )
+    return cast(GripPyrolyzeSession, session)
 
 
 def _missing_ambient_grip_context(_host_app: object | None) -> GripContextLike:
@@ -50,7 +82,7 @@ def _missing_ambient_grip_context(_host_app: object | None) -> GripContextLike:
 
 GRIP_PYROLYZE_SESSION_KEY = AppContextKey(
     debug_name="grip_pyrolyze.session",
-    factory=_missing_session,
+    factory=_session_factory,
     close=None,
 )
 
@@ -60,8 +92,45 @@ GRIP_CONTEXT_KEY = AppContextKey(
     close=None,
 )
 
-# Alias kept for the naming used in the design discussion/docs.
-GRIP_LOCAL_CONTEXT = GRIP_CONTEXT_KEY
+
+def install_grip_session(
+    store: AppContextStore,
+    grok: Grok | None = None,
+    *,
+    main_presentation_context: GripContext | None = None,
+    main_home_context: GripContext | None = None,
+) -> GripPyrolyzeSession:
+    """Install the GRIP session that the hooks read from ``store``.
+
+    ``grok`` defaults to ``GRIP_DEFAULT_GROK``. The session's presentation and
+    home contexts default to the Grok's main ones; ``use_grip`` without an
+    explicit context reads from the presentation context. Call this once per
+    store, before mounting a ``RenderContext`` built on that store. The caller
+    keeps ownership of the Grok and closes it.
+    """
+    if store.has(GRIP_PYROLYZE_SESSION_KEY):
+        raise RuntimeError("a grip-pyrolyze session is already installed on this store")
+    resolved_grok = grok if grok is not None else _get_default_grok()
+    session = GripPyrolyzeSession(
+        grok=resolved_grok,
+        main_home_context=(
+            main_home_context if main_home_context is not None else resolved_grok.main_home_context
+        ),
+        main_presentation_context=(
+            main_presentation_context
+            if main_presentation_context is not None
+            else resolved_grok.main_presentation_context
+        ),
+        host_app=store.host_app,
+    )
+    # The store has no public setter: its own get() records the value through
+    # the key's factory, which returns the session pending on this thread.
+    _pending_session.value = session
+    try:
+        installed = store.get(GRIP_PYROLYZE_SESSION_KEY)
+    finally:
+        _pending_session.value = None
+    return installed
 
 
 def use_grip_app_context(
@@ -148,7 +217,7 @@ def push_grip_context(
 ) -> None:
     next_ctx = use_grip_child_context(context_name)
     child = _forward_kwargs(func, kwargs)
-    with app_context_override[GRIP_LOCAL_CONTEXT](next_ctx):
+    with app_context_override[GRIP_CONTEXT_KEY](next_ctx):
         component(child)
 
 
@@ -335,10 +404,10 @@ __all__ = [
     "GRIP_CONTEXT_KEY",
     "GRIP_DEFAULT_GROK",
     "GRIP_DEFAULT_REGISTRY",
-    "GRIP_LOCAL_CONTEXT",
     "GRIP_PYROLYZE_SESSION_KEY",
     "GripPyrolyzeSession",
     "define_grip",
+    "install_grip_session",
     "push_grip_context",
     "use_grip",
     "use_grip_app_context",
