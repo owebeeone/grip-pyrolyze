@@ -8,7 +8,9 @@ from typing import Any, Callable, TypeVar, cast
 
 from grip_core import Drip, Grip, GripContext, GripContextLike, GripRegistry, Grok
 from pyrolyze.api import app_context_override, pyrolyze
-from pyrolyze.runtime import AppContextKey, ExternalStoreRef, PlainCallRuntimeContext
+# Hook parameters are annotated with SlotRuntimeContext itself: under postponed
+# annotations pyrolyze matches the injected parameter by that class name.
+from pyrolyze.runtime import AppContextKey, ExternalStoreRef, SlotRuntimeContext
 
 
 T = TypeVar("T")
@@ -58,7 +60,7 @@ GRIP_LOCAL_CONTEXT = GRIP_CONTEXT_KEY
 def use_grip_app_context(
     *,
     ctx: GripContextLike | None = None,
-    __pyrolyze_ctx: PlainCallRuntimeContext = cast(Any, None),
+    __pyrolyze_ctx: SlotRuntimeContext = cast(Any, None),
 ) -> GripContextLike:
     if __pyrolyze_ctx is None:
         raise RuntimeError("use_grip_app_context() requires a pyrolyze plain-call runtime context")
@@ -72,7 +74,7 @@ def use_grip_child_context(
     *,
     ctx: GripContextLike | None = None,
     priority: int = 0,
-    __pyrolyze_ctx: PlainCallRuntimeContext = cast(Any, None),
+    __pyrolyze_ctx: SlotRuntimeContext = cast(Any, None),
 ) -> GripContext:
     if ctx is not None:
         parent_ctx = ctx
@@ -100,7 +102,7 @@ def push_grip_context(
     func: Callable[..., None],
     **kwargs: Any,
 ) -> None:
-    __pyrolyze_ctx = cast(PlainCallRuntimeContext | None, kwargs.pop("__pyrolyze_ctx", None))
+    __pyrolyze_ctx = cast(SlotRuntimeContext | None, kwargs.pop("__pyrolyze_ctx", None))
     next_ctx = use_grip_child_context(context_name, __pyrolyze_ctx=cast(Any, __pyrolyze_ctx))
     with app_context_override[GRIP_LOCAL_CONTEXT](next_ctx):
         func(**kwargs)
@@ -110,7 +112,7 @@ def use_grip(
     grip_key: object,
     ctx: GripContextLike | object | None = None,
     *,
-    __pyrolyze_ctx: PlainCallRuntimeContext = cast(Any, None),
+    __pyrolyze_ctx: SlotRuntimeContext = cast(Any, None),
 ) -> ExternalStoreRef[T | None]:
     """Return a reactive external-store view for ``grip_key``."""
     if ctx is not None:
@@ -123,7 +125,7 @@ def use_grip(
     return cast(ExternalStoreRef[T | None], _ref_from_grip_context(resolved_ctx, grip_key))
 
 
-def _resolve_ambient_context(__pyrolyze_ctx: PlainCallRuntimeContext) -> GripContextLike:
+def _resolve_ambient_context(__pyrolyze_ctx: SlotRuntimeContext) -> GripContextLike:
     try:
         authored = __pyrolyze_ctx.get_authored_app_context(GRIP_CONTEXT_KEY)
     except LookupError:
