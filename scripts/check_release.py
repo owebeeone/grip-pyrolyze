@@ -27,13 +27,15 @@ child = use_grip_child_context("pane", ctx=grok.main_presentation_context)
 assert grok.query(grip, child).get() == 3
 grok.close()
 """
-# The tests run from a copy outside the checkout, so this must find the wheel.
+# The tests run from a copy outside the checkout, so this must find the wheel
+# (with its py.typed marker).
 FROM_WHEEL = r"""
 import pathlib, sys
 import grip_pyrolyze
 location = pathlib.Path(grip_pyrolyze.__file__).resolve()
 checkout = pathlib.Path(sys.argv[1]).resolve()
 assert checkout not in location.parents, f"grip_pyrolyze imported from the checkout: {location}"
+assert (location.parent / "py.typed").is_file(), "the wheel is missing py.typed"
 """
 
 
