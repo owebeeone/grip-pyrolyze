@@ -53,7 +53,7 @@ provides-extras = ["debug"]
 
 [[package]]
 name = "grip-pyrolyze"
-version = "0.1.0"
+version = "0.1.0rc1"
 source = { editable = "." }
 dependencies = [
     { name = "grip-core-py" },
