@@ -1,5 +1,8 @@
 """GRIP integration and helpers for PyRolyze."""
 
+# Installs pyrolyze's import hook so the #@pyrolyze-marked core module is transformed.
+import pyrolyze  # noqa: F401  # isort: skip
+
 from .core import (
     GRIP_CONTEXT_KEY,
     GRIP_DEFAULT_GROK,
