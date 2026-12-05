@@ -4,7 +4,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from grip_core import Drip
-from pyrolyze.runtime import ExternalStoreRef
 
 
 class FakeGrok:
@@ -83,43 +82,6 @@ class FakeRuntimeContext:
 
     def has_authored_app_context(self, key: object) -> bool:
         return key in self.authored_context
-
-
-@dataclass(slots=True)
-class FakeLookupContext:
-    drip: Drip[Any]
-    lookup_calls: list[object] = field(default_factory=list)
-    unsubscribe_calls: int = 0
-
-    def lookup_grip(self, grip: object) -> tuple[Drip[Any], Any]:
-        self.lookup_calls.append(grip)
-
-        def unsubscribe() -> None:
-            self.unsubscribe_calls += 1
-
-        return self.drip, unsubscribe
-
-
-def test_use_grip_with_explicit_lookup_context_chains_cleanup() -> None:
-    from grip_pyrolyze import use_grip
-
-    explicit = FakeLookupContext(drip=Drip("alpha"))
-    runtime = FakeRuntimeContext()
-
-    ref = use_grip("weather", explicit, __pyrolyze_ctx=runtime)
-
-    assert isinstance(ref, ExternalStoreRef)
-    assert ref.get() == "alpha"
-    assert explicit.lookup_calls == ["weather"]
-
-    notifications: list[str] = []
-    unsubscribe = ref.subscribe(lambda: notifications.append("changed"))
-    explicit.drip.next("beta")
-
-    assert notifications == ["changed"]
-
-    unsubscribe()
-    assert explicit.unsubscribe_calls == 1
 
 
 def test_use_grip_prefers_authored_context_over_session_default() -> None:

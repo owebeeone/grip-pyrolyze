@@ -181,6 +181,8 @@ class _ForwardedKwargsCall(PyrolyzeWrap):
 
     The compiler does not lower ``component(func, **kwargs)``, so the kwargs ride
     on the wrapped callable and are restored when the runtime resolves the call.
+    This wrapper can go once pyrolyze's CMP-1 fix (``component(**kw)``
+    forwarding) ships in the pyrolyze version grip-pyrolyze requires.
     """
 
     forwarded_kwargs: Mapping[str, Any] = field(default_factory=dict)
@@ -222,20 +224,28 @@ def push_grip_context(
 
 
 def use_grip(
-    grip_key: object,
-    ctx: GripContextLike | object | None = None,
+    grip: Grip[T],
+    ctx: GripContextLike | None = None,
     *,
     __pyrolyze_ctx: SlotRuntimeContext = cast(Any, None),
 ) -> ExternalStoreRef[T | None]:
-    """Return a reactive external-store view for ``grip_key``."""
+    """Read ``grip`` and re-render the calling component when its value changes.
+
+    Use it as the right-hand side of an assignment in a component body
+    (``value = use_grip(GRIP)``); pyrolyze subscribes to the returned
+    external-store ref and binds its current value. The grip is resolved in
+    ``ctx`` when given, otherwise in the ambient grip context: the one pushed by
+    ``push_grip_context``, else the installed session's presentation context.
+    """
     if ctx is not None:
-        return cast(ExternalStoreRef[T | None], _resolve_explicit_context_ref(ctx, grip_key))
+        if not isinstance(ctx, GripContextLike):
+            raise TypeError("use_grip() ctx must be a GripContextLike")
+        return _ref_from_grip_context(ctx, grip)
 
     if __pyrolyze_ctx is None:
         raise RuntimeError("use_grip() requires a pyrolyze plain-call runtime context")
 
-    resolved_ctx = _resolve_ambient_context(__pyrolyze_ctx)
-    return cast(ExternalStoreRef[T | None], _ref_from_grip_context(resolved_ctx, grip_key))
+    return _ref_from_grip_context(_resolve_ambient_context(__pyrolyze_ctx), grip)
 
 
 def _resolve_ambient_context(__pyrolyze_ctx: SlotRuntimeContext) -> GripContextLike:
@@ -253,151 +263,28 @@ def _resolve_ambient_context(__pyrolyze_ctx: SlotRuntimeContext) -> GripContextL
     return session.main_presentation_context
 
 
-def _resolve_explicit_context_ref(
-    ctx: GripContextLike | object,
-    grip_key: object,
-) -> ExternalStoreRef[Any]:
-    lookup = getattr(ctx, "lookup_grip", None)
-    if callable(lookup):
-        payload = lookup(grip_key)
-        return _coerce_lookup_payload(payload, extra_unsubscribe=_callable_attr(ctx, "unsubscribe"))
-
-    if isinstance(ctx, GripContextLike):
-        return _ref_from_grip_context(
-            ctx,
-            grip_key,
-            extra_unsubscribe=_callable_attr(ctx, "unsubscribe"),
-        )
-
-    raise TypeError("use_grip() explicit ctx must be a GripContextLike or expose lookup_grip(grip)")
-
-
-def _ref_from_grip_context(
-    ctx: GripContextLike,
-    grip_key: object,
-    *,
-    extra_unsubscribe: Callable[[], None] | None = None,
-) -> ExternalStoreRef[Any]:
+def _ref_from_grip_context(ctx: GripContextLike, grip: Grip[T]) -> ExternalStoreRef[T | None]:
     consumer_ctx = ctx.get_grip_consumer_context()
-    drip = ctx.get_grok().query(grip_key, consumer_ctx)
-    return _ref_from_drip(drip, extra_unsubscribe=extra_unsubscribe)
+    drip: Drip[T] = ctx.get_grok().query(grip, consumer_ctx)
 
-
-def _coerce_lookup_payload(
-    payload: object,
-    *,
-    extra_unsubscribe: Callable[[], None] | None = None,
-) -> ExternalStoreRef[Any]:
-    if isinstance(payload, tuple):
-        if len(payload) != 2:
-            raise TypeError("lookup_grip() tuple results must be (source, unsubscribe)")
-        source, unsubscribe = payload
-        return _coerce_lookup_payload(
-            source,
-            extra_unsubscribe=_chain_unsubscribe(
-                _coerce_unsubscribe(unsubscribe),
-                extra_unsubscribe,
-            ),
-        )
-
-    if isinstance(payload, ExternalStoreRef):
-        return _with_extra_unsubscribe(payload, extra_unsubscribe)
-
-    if isinstance(payload, Drip):
-        return _ref_from_drip(payload, extra_unsubscribe=extra_unsubscribe)
-
-    ref_method = getattr(payload, "ref", None)
-    if callable(ref_method):
-        ref = ref_method()
-        if not isinstance(ref, ExternalStoreRef):
-            raise TypeError("lookup_grip().ref() must return an ExternalStoreRef")
-        return _with_extra_unsubscribe(ref, extra_unsubscribe)
-
-    if callable(getattr(payload, "subscribe", None)) and callable(getattr(payload, "get", None)):
-        return _with_extra_unsubscribe(
-            ExternalStoreRef(
-                identity=payload,
-                subscribe=cast(
-                    Callable[[Callable[[], None]], Callable[[], None]],
-                    payload.subscribe,
-                ),
-                get=cast(Callable[[], Any], payload.get),
-            ),
-            extra_unsubscribe,
-        )
-
-    raise TypeError("lookup_grip() must return a Drip, ExternalStoreRef, or (source, unsubscribe)")
-
-
-def _ref_from_drip(
-    drip: Drip[Any],
-    *,
-    extra_unsubscribe: Callable[[], None] | None = None,
-) -> ExternalStoreRef[Any]:
     def subscribe(listener: Callable[[], None]) -> Callable[[], None]:
         initialized = False
 
         def on_change(_value: object | None) -> None:
+            # The drip reports its current value on subscribe; only later changes notify.
             nonlocal initialized
             if not initialized:
                 initialized = True
                 return
             listener()
 
-        unsubscribe = drip.subscribe_priority(on_change)
-        return _chain_unsubscribe(unsubscribe, extra_unsubscribe)
+        return drip.subscribe_priority(on_change)
 
     return ExternalStoreRef(
         identity=drip,
         subscribe=subscribe,
         get=drip.get,
     )
-
-
-def _with_extra_unsubscribe(
-    ref: ExternalStoreRef[Any],
-    extra_unsubscribe: Callable[[], None] | None,
-) -> ExternalStoreRef[Any]:
-    if extra_unsubscribe is None:
-        return ref
-
-    def subscribe(listener: Callable[[], None]) -> Callable[[], None]:
-        unsubscribe = ref.subscribe(listener)
-        return _chain_unsubscribe(unsubscribe, extra_unsubscribe)
-
-    return ExternalStoreRef(
-        identity=ref.identity,
-        subscribe=subscribe,
-        get=ref.get,
-    )
-
-
-def _callable_attr(value: object, name: str) -> Callable[[], None] | None:
-    candidate = getattr(value, name, None)
-    if callable(candidate):
-        return cast(Callable[[], None], candidate)
-    return None
-
-
-def _coerce_unsubscribe(value: object) -> Callable[[], None] | None:
-    if value is None:
-        return None
-    if not callable(value):
-        raise TypeError("lookup_grip() unsubscribe must be callable or None")
-    return cast(Callable[[], None], value)
-
-
-def _chain_unsubscribe(
-    first: Callable[[], None] | None,
-    second: Callable[[], None] | None,
-) -> Callable[[], None]:
-    def unsubscribe() -> None:
-        if first is not None:
-            first()
-        if second is not None:
-            second()
-
-    return unsubscribe
 
 
 __all__ = [
