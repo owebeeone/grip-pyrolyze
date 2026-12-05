@@ -80,7 +80,7 @@ wheels = [
 
 [[package]]
 name = "pyrolyze"
-version = "0.0.0+backends.split"
+version = "0.1.0rc3"
 source = { editable = "../pyrolyze" }
 dependencies = [
     { name = "compat-sentinel" },
@@ -118,7 +118,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "pyrolyze", specifier = "==0.0.0+backends.split" },
+    { name = "pyrolyze", specifier = ">=0.1.0rc3,<0.2" },
     { name = "pyside6", specifier = ">=6.7,<7" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8,<10" },
 ]
