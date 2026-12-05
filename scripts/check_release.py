@@ -15,7 +15,7 @@ import tempfile
 import tomllib
 
 BUILD_PYTHON = "3.12"
-PYTHONS = ('3.12', '3.13', '3.14')
+PYTHONS = ('3.12', '3.13', '3.14', '3.15')
 TEST_REQUIREMENTS = ['pytest>=7', 'pyrolyze-qt6']
 SMOKE = r"""
 import pyrolyze
