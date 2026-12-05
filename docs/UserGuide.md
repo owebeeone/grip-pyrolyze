@@ -184,14 +184,22 @@ that unmounts it has been committed; the demo calls
 ## Components
 
 - `#@pyrolyze` on line 1 or 2 of the module; `@pyrolyze` on each component.
-- `import pyrolyze` before importing `grip_pyrolyze` or any `#@pyrolyze`
-  module: it installs the compiler import hook, and `grip_pyrolyze` is itself
-  compiler-marked. Put it in the package `__init__.py` (demo
-  `__init__.py`). Pytest's plugin handles tests.
+- The compiler import hook must be installed before your own `#@pyrolyze`
+  modules are imported. Importing `pyrolyze`, any `pyrolyze.*` module or
+  `grip_pyrolyze` installs it, so import one of them first, for example in the
+  package `__init__.py` (demo `__init__.py`). `grip_pyrolyze` itself can be
+  imported first in a fresh interpreter. Pytest's plugin handles tests.
 - `from grip_pyrolyze import use_grip`. Inside a component,
-  `use_grip(GRIP, ctx)` evaluates to the current value and subscribes. The
-  `use_grip` in `pyrolyze.api` is a lower-level hook taking an external store.
-- Pass the context explicitly, as the demo does throughout.
+  `value = use_grip(GRIP, ctx)` evaluates to the current value and subscribes.
+  The call must be the right-hand side of an assignment in the component body:
+  in any other position (an argument, an f-string, a condition) the compiler
+  does not slot it, so the component never subscribes: with a `ctx` you get a
+  raw `ExternalStoreRef` instead of the value, and without one the call raises
+  `RuntimeError: use_grip() requires a pyrolyze plain-call runtime context`.
+  The `use_grip` in `pyrolyze.api` is a lower-level hook taking an external
+  store.
+- Pass the context explicitly, as the demo does throughout, or rely on the
+  ambient context (below).
 - Components format values only; no state computation, no `tap.set(...)`
   during render.
 - Loops use `keyed(items, key=...)` with stable keys. Conditionals are plain
@@ -214,17 +222,39 @@ is skipped, so the widget keeps its value), otherwise the model value. Wire
 user edits through `textEdited` and `editingFinished`, not `textChanged`,
 which also fires on programmatic writes (`editors.py`).
 
-Ambient context (unused by the demo): without `ctx`, `use_grip` resolves the
-context set through `GRIP_CONTEXT_KEY` (`push_grip_context`), else the
-session's `main_presentation_context`, else raises
-`RuntimeError("grip-pyrolyze session is not configured")`.
+Ambient context (unused by the demo): without `ctx`, `use_grip` reads from the
+context pushed for the subtree through `GRIP_CONTEXT_KEY`, else from the
+installed session's `main_presentation_context`. If no session was installed
+on the store it raises `RuntimeError` naming `install_grip_session`.
+
+- `push_grip_context("pane", leaf, label="A")` renders the `@pyrolyze`
+  component `leaf(label="A")` with the ambient context set to the named child
+  `"pane"` of the current ambient context; `use_grip(GRIP)` inside `leaf` reads
+  from that child. Changed keyword arguments re-render `leaf` in place.
+- `use_grip_child_context("pane")` inside a component returns that named child;
+  `use_grip_app_context()` returns the ambient context itself.
+
+```python
+@pyrolyze
+def leaf(label: str) -> None:
+    temp = use_grip(TEMP_C)
+    Qt.CQLabel(f"{label}: {temp}")
+
+@pyrolyze
+def panes() -> None:
+    push_grip_context("weather:A", leaf, label="A")
+    push_grip_context("weather:B", leaf, label="B")
+```
 
 ## Host wiring (`main.py`)
 
 1. Build the model.
 2. `host = create_host()` (`pyrolyze_qt6.native_host`).
-3. `AppContextStore(host_app=host.app)` holding a `GripPyrolyzeSession(...)`
-   under `GRIP_PYROLYZE_SESSION_KEY`.
+3. `store = AppContextStore(host_app=host.app)`, then
+   `install_grip_session(store, runtime.grok, main_presentation_context=runtime.main_context)`
+   (`main_presentation_context` defaults to the Grok's own, so it can be left
+   out when they are the same). Install once per store, before mounting; the
+   app keeps ownership of the Grok and closes it.
 4. `ctx = RenderContext(app_context_store=store)`.
 5. `ctx.set_flush_poster(post)` where `post` queues onto the UI thread
    (demo `_UiFlushDispatcher`: `Signal` + `QueuedConnection`) and reconciles.
@@ -253,13 +283,14 @@ session's `main_presentation_context`, else raises
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `Exception: pyrolyze compiler failed` on import | `#@pyrolyze` module imported before `pyrolyze` | `import pyrolyze` first |
+| `PyrolyzeNotCompiledError` on import | a `#@pyrolyze` module was imported before the compiler hook was installed, or the module lacks the `#@pyrolyze` marker; the message names the cause | import `pyrolyze` (or `grip_pyrolyze`) earlier; put `#@pyrolyze` on line 1 or 2 |
 | Value is `None` or default | no provider in the queried lineage, or wrong context | register the tap at or above it; pass the pane context |
 | All panes show the same value | parameter read at home, or input registered above the panes | `destination_param_grips`; input atom per pane |
 | Output briefly stale after an input change | async parameter delivery | expected; render pending; wait in tests |
 | UI never updates | no flush poster, or flush not run on the UI thread | `set_flush_poster` with UI-thread marshalling |
-| `RuntimeError: grip-pyrolyze session is not configured` | `use_grip` without `ctx` and no session | pass `ctx`, or install the session |
-| `RuntimeError: use_grip() requires a pyrolyze plain-call runtime context` | `use_grip` without `ctx` outside a component | call inside a component, or `grok.query(...)` |
+| `RuntimeError: grip-pyrolyze session is not installed; call install_grip_session(...)` | `use_grip` without `ctx`, no pushed context and no session on the store | `install_grip_session(store, grok)` before mounting, or pass `ctx` |
+| Component gets an `ExternalStoreRef` instead of a value, and never updates | `use_grip(GRIP, ctx)` used outside an assignment (argument, f-string, condition) | assign it first: `value = use_grip(GRIP, ctx)` |
+| `RuntimeError: use_grip() requires a pyrolyze plain-call runtime context` | `use_grip` without `ctx` outside a component, or not as the right-hand side of an assignment | `value = use_grip(GRIP)` inside a component, or `grok.query(...)` |
 | `DuplicateGrip` | grip name defined twice | define grips once in a shared module |
 | New state every render | contexts or taps created in a component | create them in the model |
 | Text field fights typing | controlled `text` during edit, or `textChanged` wired | `text=MISSING` while editing; wire `textEdited` |

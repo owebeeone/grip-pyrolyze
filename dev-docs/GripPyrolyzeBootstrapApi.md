@@ -35,7 +35,7 @@ PyRolyze already has the runtime pieces we need:
 
 - `app_context_override[...]`
 - reactive app-context reads
-- plain-call runtime locals
+- slotted plain calls with an injected `SlotRuntimeContext`
 - `ExternalStoreRef`
 
 So `grip-pyrolyze` should stay thin.
@@ -46,7 +46,7 @@ So `grip-pyrolyze` should stay thin.
 `grip-pyrolyze` should define one authored app-context key:
 
 ```python
-GRIP_LOCAL_CONTEXT: AppContextKey[GripContextLike]
+GRIP_CONTEXT_KEY: AppContextKey[GripContextLike]
 ```
 
 Meaning:
@@ -54,7 +54,7 @@ Meaning:
 - this is the current ambient grip scope for the subtree
 - `use_grip(GRIP)` reads from this scope when no explicit `ctx` is supplied
 - subtree helpers can replace this scope lexically with
-  `app_context_override[GRIP_LOCAL_CONTEXT](...)`
+  `app_context_override[GRIP_CONTEXT_KEY](...)`
 
 If no authored local context is present, `use_grip(...)` falls back to the
 session `main_presentation_context`.
@@ -73,18 +73,23 @@ Runtime shape:
 
 ```python
 def use_grip(
-    grip_key,
+    grip: Grip[T],
     ctx: GripContextLike | None = None,
     *,
-    __pyrolyze_ctx: PlainCallRuntimeContext = ...,
-) -> ExternalStoreRef:
+    __pyrolyze_ctx: SlotRuntimeContext = ...,
+) -> ExternalStoreRef[T | None]:
     ...
 ```
+
+`use_grip` only reads: it queries an existing grip through the context's
+`Grok` and wraps the drip. It must be the right-hand side of an assignment in
+a component body, which is where the compiler slots the call and subscribes to
+the returned ref.
 
 Semantics:
 
 - explicit `ctx` wins
-- otherwise read `GRIP_LOCAL_CONTEXT` from PyRolyze app context
+- otherwise read `GRIP_CONTEXT_KEY` from PyRolyze app context
 - otherwise fall back to the session main presentation context
 - subscribe to the underlying grip drip through `ExternalStoreRef`
 - unsubscribe cleanly when the slot deactivates or rebinds
@@ -105,11 +110,17 @@ def push_grip_context(
     func: PyrolyzeComponent,
     **kwargs,
 ) -> None:
-    grip_ctx = use_grip_app_context()
-    next_ctx = grip_ctx.make_or_find_child(context_name)
-    with app_context_override[GRIP_LOCAL_CONTEXT](next_ctx):
-        func(**kwargs)
+    next_ctx = use_grip_child_context(context_name)
+    with app_context_override[GRIP_CONTEXT_KEY](next_ctx):
+        component(func, **kwargs)
 ```
+
+The implementation follows this shape. `use_grip_child_context` resolves the
+named child with grip-core's
+`get_grip_consumer_context().get_or_create_child_context(name, priority=...)`,
+which caches children weakly per parent. Until the compiler lowers
+`component(func, **kwargs)` the keyword arguments ride on a private wrapper of
+`func`.
 
 The real implementation details can vary, but the behavior should be:
 
@@ -133,7 +144,7 @@ It gives us an expedient but useful application-building pattern:
 
 It also creates a natural place to centralize:
 
-- `make_or_find_child(...)`
+- named child lookup (`get_or_create_child_context(...)`)
 - naming policy
 - child-context reuse semantics
 - any later context-massaging behavior
@@ -153,15 +164,12 @@ ctx.get_grip_home_context()
 ctx.get_grok()
 ```
 
-For the context-pusher helper, we also need an authored way to derive or reuse
-children. Phase 1 can keep this simple with a method like:
+For the context-pusher helper, children are derived and reused through the
+consumer context grip-core already provides:
 
 ```python
-ctx.make_or_find_child(name: str) -> GripContextLike
+ctx.get_grip_consumer_context().get_or_create_child_context(name, priority=0)
 ```
-
-If that ends up not belonging directly on `GripContextLike`, the helper can use
-an adapter function instead. The design point is the same.
 
 
 ## Recommended API Surface
@@ -169,20 +177,28 @@ an adapter function instead. The design point is the same.
 Phase 1 should stay small:
 
 ```python
-GRIP_LOCAL_CONTEXT
+GRIP_CONTEXT_KEY
 GRIP_PYROLYZE_SESSION_KEY
+install_grip_session(store, grok)
 use_grip(...)
 push_grip_context(...)
 ```
 
-Optional helper:
+`install_grip_session` stores a `GripPyrolyzeSession` for the Grok in an
+`AppContextStore`; reading the session key from a store without one raises
+`RuntimeError` naming the installer. `GRIP_DEFAULT_GROK` is created on first
+access, so importing the package starts no thread.
+
+Helpers:
 
 ```python
 use_grip_app_context()
+use_grip_child_context(name)
 ```
 
-That helper would just return the current ambient grip context or session
-fallback, and exists only to keep `push_grip_context(...)` readable.
+`use_grip_app_context()` returns the current ambient grip context or the
+session fallback; `use_grip_child_context(name)` returns a named child of it,
+or of an explicit `ctx=` when called from model code.
 
 
 ## Placement
