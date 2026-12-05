@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable, TypeVar, cast
 
-from grip_py import Drip, Grip, GripContext, GripContextLike, GripRegistry, Grok
+from grip_core import Drip, Grip, GripContext, GripContextLike, GripRegistry, Grok
 from pyrolyze.api import app_context_override, pyrolyze
 from pyrolyze.runtime import AppContextKey, ExternalStoreRef, PlainCallRuntimeContext
 
@@ -89,7 +89,7 @@ def _get_or_create_named_child_context(
     *,
     priority: int,
 ) -> GripContext:
-    # grip-py caches named children weakly on the parent; the caller owns the child.
+    # grip-core caches named children weakly on the parent; the caller owns the child.
     key = context_name if priority == 0 else f"{context_name}@{priority}"
     return parent_ctx.get_grip_consumer_context().get_or_create_child_context(key, priority=priority)
 

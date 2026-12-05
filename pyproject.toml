@@ -17,7 +17,7 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-  "grip-py",
+  "grip-core-py",
   "pyrolyze",
 ]
 
@@ -27,9 +27,11 @@ dev = ["pyrolyze-qt6"]
 
 [tool.uv]
 exclude-newer = "1 week"
+# First-party packages are released and verified by us; skip the cooldown.
+exclude-newer-package = { grip-core-py = false, pyrolyze = false, pyrolyze-qt6 = false }
 
 [tool.uv.sources]
-grip-py = { path = "../grip-py", editable = true }
+grip-core-py = { path = "../grip-py", editable = true }
 pyrolyze = { path = "../pyrolyze", editable = true }
 pyrolyze-qt6 = { path = "../pyrolyze-qt6", editable = true }
 

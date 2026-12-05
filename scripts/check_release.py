@@ -19,7 +19,7 @@ PYTHONS = ('3.12', '3.13', '3.14')
 TEST_REQUIREMENTS = ['pytest>=7', 'pyrolyze-qt6']
 SMOKE = r"""
 import pyrolyze
-from grip_py import Grok
+from grip_core import Grok
 from grip_pyrolyze import GRIP_DEFAULT_REGISTRY, define_grip, use_grip_child_context
 grip = define_grip("ReleaseSmoke.Value", 3)
 grok = Grok(GRIP_DEFAULT_REGISTRY)

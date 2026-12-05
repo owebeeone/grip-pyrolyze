@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from grip_py import Drip
+from grip_core import Drip
 from pyrolyze.runtime import ExternalStoreRef
 
 
@@ -166,7 +166,7 @@ def test_use_grip_falls_back_to_session_main_presentation_context() -> None:
 
 
 def test_use_grip_child_context_accepts_explicit_parent_without_runtime() -> None:
-    from grip_py import Grok, GripRegistry
+    from grip_core import Grok, GripRegistry
     from grip_pyrolyze.core import use_grip_child_context
 
     grok = Grok(GripRegistry())
@@ -179,7 +179,7 @@ def test_use_grip_child_context_accepts_explicit_parent_without_runtime() -> Non
 
 
 def test_use_grip_child_context_reuses_named_child_for_same_parent() -> None:
-    from grip_py import Grok, GripRegistry
+    from grip_core import Grok, GripRegistry
     from grip_pyrolyze.core import use_grip_child_context
 
     grok = Grok(GripRegistry())
@@ -200,7 +200,7 @@ def test_use_grip_child_context_reuses_named_child_for_same_parent() -> None:
 def test_use_grip_child_context_does_not_keep_closed_groks_alive() -> None:
     import gc
 
-    from grip_py import GrokImpl, Grok, GripRegistry
+    from grip_core import GrokImpl, Grok, GripRegistry
     from grip_pyrolyze.core import use_grip_child_context
 
     def live_groks() -> int:

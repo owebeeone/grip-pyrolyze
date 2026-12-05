@@ -1,6 +1,6 @@
 # Grip + PyRolyze User Guide
 
-Building user interfaces with `grip-py` (state graph), `grip-pyrolyze` (bridge)
+Building user interfaces with `grip-core-py` (state graph, imported as `grip_core`), `grip-pyrolyze` (bridge)
 and `pyrolyze` (reactive UI).
 
 The reference application is the Grip PyRolyze Demo in the `grip-py-demo`

@@ -9,12 +9,12 @@ Python package for GRIP integration with [PyRolyze](https://github.com/owebeeone
 
 ## `use_grip`
 
-`grip_pyrolyze.core.use_grip` mirrors `pyrolyze.hooks.use_state` (same `PlainCallRuntimeContext` signature) but stores each value in a `grip-py` atom tap registered on a per–`RenderContext` GRIP session (`AppContextKey`). PyRolyze examples can `from grip_pyrolyze import use_grip` and compile like `use_state`.
+`grip_pyrolyze.core.use_grip` mirrors `pyrolyze.hooks.use_state` (same `PlainCallRuntimeContext` signature) but stores each value in a `grip-core-py` (`grip_core`) atom tap registered on a per–`RenderContext` GRIP session (`AppContextKey`). PyRolyze examples can `from grip_pyrolyze import use_grip` and compile like `use_state`.
 
 ## User guide
 
 [docs/UserGuide.md](docs/UserGuide.md) covers building user interfaces with
-grip-py, grip-pyrolyze and PyRolyze together.
+grip-core-py (imported as `grip_core`), grip-pyrolyze and PyRolyze together.
 
 ## Local development
 

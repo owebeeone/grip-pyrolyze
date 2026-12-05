@@ -7,7 +7,7 @@ import weakref
 from collections.abc import Callable
 from typing import Any
 
-from grip_py import Grok, GripRegistry
+from grip_core import Grok, GripRegistry
 from pyrolyze.api import pyrolyze
 from pyrolyze.compiler import load_transformed_namespace
 from pyrolyze.runtime import RenderContext, dirtyof

@@ -8,7 +8,7 @@ column context registers its own ``LOCATION`` atom tap.
 
 from __future__ import annotations
 
-from grip_py import AtomValueTap, Grip, GripContext, Grok, create_atom_value_tap, create_function_tap
+from grip_core import AtomValueTap, Grip, GripContext, Grok, create_atom_value_tap, create_function_tap
 
 from grip_pyrolyze import GRIP_DEFAULT_REGISTRY, define_grip, use_grip_child_context
 
