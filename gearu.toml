@@ -8,8 +8,6 @@ github_repo = "owebeeone/grip-pyrolyze"
 [python]
 version = "static"
 manifest = "pyproject.toml"
-lockfiles = ["uv.lock"]
-lock_command = ["uv", "lock", "--python", "3.12"]
 
 [release]
 # Builds, tests against the built wheel with published dependencies only, and
