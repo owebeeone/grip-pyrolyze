@@ -4,20 +4,17 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Callable, TypeVar, cast
 
 from grip_core import Drip, Grip, GripContext, GripContextLike, GripRegistry, Grok
-from pyrolyze.api import app_context_override, component, pyrolyze, pyrolyze_slotted
+from pyrolyze.api import ComponentRef, app_context_override, pyrolyze, pyrolyze_slotted
 # Hook parameters are annotated with SlotRuntimeContext itself: under postponed
 # annotations pyrolyze matches the injected parameter by that class name.
 from pyrolyze.runtime import (
     AppContextKey,
     AppContextStore,
     ExternalStoreRef,
-    PyrolyzeWrap,
-    ResolvedPyrolyzeCall,
     SlotRuntimeContext,
 )
 
@@ -62,18 +59,12 @@ class GripPyrolyzeSession:
     host_app: object | None = None
 
 
-# Set only while install_grip_session hands its session to the store's factory call.
-_pending_session = threading.local()
-
-
 def _session_factory(_host_app: object | None) -> GripPyrolyzeSession:
-    session = getattr(_pending_session, "value", None)
-    if session is None:
-        raise RuntimeError(
-            "grip-pyrolyze session is not installed; call "
-            "install_grip_session(store, grok) before rendering"
-        )
-    return cast(GripPyrolyzeSession, session)
+    # install_grip_session provides the value; the factory only runs when it was skipped.
+    raise RuntimeError(
+        "grip-pyrolyze session is not installed; call "
+        "install_grip_session(store, grok) before rendering"
+    )
 
 
 def _missing_ambient_grip_context(_host_app: object | None) -> GripContextLike:
@@ -123,14 +114,7 @@ def install_grip_session(
         ),
         host_app=store.host_app,
     )
-    # The store has no public setter: its own get() records the value through
-    # the key's factory, which returns the session pending on this thread.
-    _pending_session.value = session
-    try:
-        installed = store.get(GRIP_PYROLYZE_SESSION_KEY)
-    finally:
-        _pending_session.value = None
-    return installed
+    return store.provide(GRIP_PYROLYZE_SESSION_KEY, session)
 
 
 def use_grip_app_context(
@@ -175,52 +159,15 @@ def _get_or_create_named_child_context(
     return parent_ctx.get_grip_consumer_context().get_or_create_child_context(key, priority=priority)
 
 
-@dataclass(frozen=True, slots=True)
-class _ForwardedKwargsCall(PyrolyzeWrap):
-    """Carries push_grip_context's ``**kwargs`` to the child component call.
-
-    The compiler does not lower ``component(func, **kwargs)``, so the kwargs ride
-    on the wrapped callable and are restored when the runtime resolves the call.
-    This wrapper can go once pyrolyze's CMP-1 fix (``component(**kw)``
-    forwarding) ships in the pyrolyze version grip-pyrolyze requires.
-    """
-
-    forwarded_kwargs: Mapping[str, Any] = field(default_factory=dict)
-
-    def __hash__(self) -> int:
-        # Consistent with the generated __eq__; the kwargs values may be unhashable.
-        return hash(self.func)
-
-    def resolve(
-        self,
-        *,
-        args: tuple[Any, ...],
-        kwargs: Mapping[str, Any],
-    ) -> ResolvedPyrolyzeCall:
-        return ResolvedPyrolyzeCall(
-            func=self.func,
-            args=args,
-            kwargs={**self.forwarded_kwargs, **kwargs},
-        )
-
-
-# Slotted so the wrapper is rebuilt, and the child marked dirty, only when the
-# component or its forwarded kwargs compare unequal to the previous render's.
-@pyrolyze_slotted
-def _forward_kwargs(func: Callable[..., None], kwargs: Mapping[str, Any]) -> _ForwardedKwargsCall:
-    return _ForwardedKwargsCall(func, forwarded_kwargs=dict(kwargs))
-
-
 @pyrolyze
 def push_grip_context(
     context_name: str,
-    func: Callable[..., None],
+    func: ComponentRef[...],
     **kwargs: Any,
 ) -> None:
     next_ctx = use_grip_child_context(context_name)
-    child = _forward_kwargs(func, kwargs)
     with app_context_override[GRIP_CONTEXT_KEY](next_ctx):
-        component(child)
+        func(**kwargs)
 
 
 def use_grip(

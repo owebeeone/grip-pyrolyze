@@ -178,6 +178,31 @@ def test_push_grip_context_rerenders_the_child_when_a_forwarded_kwarg_changes(gr
     assert len(tokens) == 2 and tokens[0] is tokens[1]
 
 
+def test_push_grip_context_skips_the_child_when_forwarded_kwargs_are_unchanged(grip_setup: GripSetup) -> None:
+    seen: list[str] = []
+    setters: list[Callable[[int], None]] = []
+    source = """
+        from grip_pyrolyze import push_grip_context
+        from pyrolyze.api import pyrolyze, use_state
+
+        @pyrolyze
+        def leaf(label: str) -> None:
+            seen.append(label)
+
+        @pyrolyze
+        def pushed() -> None:
+            unrelated, set_unrelated = use_state(0)
+            setters.append(set_unrelated)
+            push_grip_context("pane", leaf, label="same")
+        """
+    with _mounted(grip_setup, source, "pushed", seen=seen, setters=setters) as ctx:
+        setters[-1](1)
+        ctx.run_pending_invalidations()
+        assert len(setters) == 2
+
+    assert seen == ["same"]
+
+
 def test_push_grip_context_child_reacts_to_its_child_context_grip(grip_setup: GripSetup) -> None:
     seen: list[object] = []
     source = """

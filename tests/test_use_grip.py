@@ -154,7 +154,7 @@ def test_use_grip_child_context_reuses_named_child_for_same_parent() -> None:
     assert use_grip_child_context("weather:B", ctx=parent) is not first
     assert use_grip_child_context("weather:A", ctx=parent, priority=1) is not first
     assert use_grip_child_context("weather:A", ctx=other_parent) is not first
-    # Shares grip-py's per-parent cache, so both helpers agree on a name.
+    # Shares grip-core-py's per-parent cache, so both helpers agree on a name.
     assert parent.get_or_create_child_context("weather:A") is first
     grok.close()
 
