@@ -3,7 +3,7 @@
 ## Purpose
 
 This document defines the smallest useful API for bootstrapping real
-`pyrolyze` + `grip-py` applications.
+`pyrolyze` + `grip-core-py` applications.
 
 The goal is not to solve the full application-graph design problem.
 

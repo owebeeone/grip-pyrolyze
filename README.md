@@ -1,10 +1,11 @@
 # grip-pyrolyze
 
-Python package for GRIP integration with [PyRolyze](https://github.com/owebeeone/pyrolyze) (or your upstream fork).
+Hooks that connect [grip-core-py](https://github.com/owebeeone/grip-py) state
+(imported as `grip_core`) to [PyRolyze](https://github.com/owebeeone/pyrolyze)
+components.
 
 - **PyPI project name:** `grip-pyrolyze`
 - **Import package:** `grip_pyrolyze`
-- **Build backend:** hatchling
 - **License:** LGPL-2.1-or-later (see `LICENSE`)
 
 ## What it provides
@@ -58,19 +59,14 @@ pip install -e .
 
 ## Tests
 
+The tests import the installed `grip_pyrolyze` (editable in development):
+
 ```bash
 uv run --with pytest --with pytest-cov pytest -q
-```
-
-Or with `PYTHONPATH=src`:
-
-```bash
-pytest
 ```
 
 ## Build distributions
 
 ```bash
-python -m pip install build
-python -m build
+uv build
 ```
