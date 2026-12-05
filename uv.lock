@@ -95,7 +95,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "compat-sentinel", specifier = "==0.1.2" },
+    { name = "compat-sentinel", specifier = ">=0.1.2,<0.2" },
     { name = "frozendict", specifier = ">=2,<3" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8,<10" },
     { name = "pytest-cov", marker = "extra == 'test'", specifier = ">=5,<7" },
@@ -108,8 +108,6 @@ dev = [
     { name = "pyrolyze-dearpygui", editable = "../pyrolyze-dearpygui" },
     { name = "pyrolyze-qt6", editable = "../pyrolyze-qt6" },
     { name = "pyrolyze-tk", editable = "../pyrolyze-tk" },
-    { name = "setuptools", specifier = ">=77" },
-    { name = "wheel" },
 ]
 
 [[package]]
@@ -117,14 +115,16 @@ name = "pyrolyze-qt6"
 version = "0.1.0rc1"
 source = { editable = "../pyrolyze-qt6" }
 dependencies = [
+    { name = "frozendict" },
     { name = "pyrolyze" },
     { name = "pyside6" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "frozendict", specifier = ">=2,<3" },
     { name = "pyrolyze", specifier = ">=0.1.0rc3,<0.2" },
-    { name = "pyside6", specifier = ">=6.7,<7" },
+    { name = "pyside6", specifier = ">=6.8,<7" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8,<10" },
 ]
 provides-extras = ["test"]
