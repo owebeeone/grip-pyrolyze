@@ -16,7 +16,13 @@ checks = [
     ["uv", "run", "--no-project", "--python", "3.12", "python", "scripts/check_release.py"],
 ]
 github_notes = """
-grip-pyrolyze {tag}: GRIP integration for PyRolyze (use_grip, define_grip, named child contexts). See docs/UserGuide.md.
-The GitHub Release starts .github/workflows/publish.yml, which reruns the
-release checks and uploads through PyPI trusted publishing.
+Connect a GRIP state graph to PyRolyze components. The bridge subscribes to
+grip values with `use_grip` and renders again when those values change.
+Use `install_grip_session` to share a graph across components and
+`push_grip_context` to render a subtree in a named child context.
+
+Install with `pip install grip-pyrolyze` on Python 3.12 or newer. This release
+requires the stable 0.1 series of GRIP for Python and PyRolyze.
+
+[User guide](https://github.com/owebeeone/grip-pyrolyze/blob/{tag}/docs/UserGuide.md)
 """

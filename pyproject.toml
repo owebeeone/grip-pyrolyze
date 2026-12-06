@@ -23,12 +23,9 @@ classifiers = [
     "Operating System :: OS Independent",
     "Typing :: Typed",
 ]
-# The floors are release candidates until the finals exist. Raise both to
-# >=0.1.0 for the grip-pyrolyze final: a pre-release floor opts the specifier
-# into pre-releases, so pip would prefer 0.1.1rc1 over 0.1.0.
 dependencies = [
-  "grip-core-py>=0.1.0rc2,<0.2",
-  "pyrolyze>=0.1.0rc4,<0.2",
+  "grip-core-py>=0.1.0,<0.2",
+  "pyrolyze>=0.1.0,<0.2",
 ]
 
 [dependency-groups]
@@ -47,6 +44,7 @@ pyrolyze-qt6 = { path = "../pyrolyze-qt6", editable = true }
 
 [project.urls]
 Homepage = "https://github.com/owebeeone/grip-pyrolyze"
+Documentation = "https://github.com/owebeeone/grip-pyrolyze/blob/main/docs/UserGuide.md"
 "Bug Tracker" = "https://github.com/owebeeone/grip-pyrolyze/issues"
 
 [tool.hatch.envs.test]

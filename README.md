@@ -8,6 +8,16 @@ components.
 - **Import package:** `grip_pyrolyze`
 - **License:** LGPL-2.1-or-later (see `LICENSE`)
 
+## Install
+
+With Python 3.12 or newer:
+
+```sh
+pip install grip-pyrolyze
+```
+
+Install `pyrolyze-qt6` as well to run the Qt example in the user guide.
+
 ## What it provides
 
 - `use_grip(grip, ctx=None)`: read an existing grip inside a `@pyrolyze`
