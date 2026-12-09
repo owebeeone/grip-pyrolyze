@@ -48,7 +48,7 @@ def test_destination_parameter_drives_each_column_independently() -> None:
     # Grip notifies from its async thread; the demo marshals these onto the Qt thread.
     ctx.set_flush_poster(posted.append)
     try:
-        ctx.mount(lambda: guide_app._pyrolyze_meta._func(ctx, dirtyof(), model))
+        ctx.mount(lambda: guide_app._pyrolyze_meta._func(ctx, dirtyof(model=False), model))
         reconcile_window_content(host, ctx.committed_ui())
         assert _labels(host) == {"weather:A": "Sydney: 22.0C", "weather:B": "Melbourne: 15.0C"}
 

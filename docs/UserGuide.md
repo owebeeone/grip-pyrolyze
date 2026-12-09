@@ -248,23 +248,63 @@ def panes() -> None:
 
 ## Host wiring (`main.py`)
 
-1. Build the model.
-2. `host = create_host()` (`pyrolyze_qt6.native_host`).
-3. `store = AppContextStore(host_app=host.app)`, then
-   `install_grip_session(store, runtime.grok, main_presentation_context=runtime.main_context)`
-   (`main_presentation_context` defaults to the Grok's own, so it can be left
-   out when they are the same). Install once per store, before mounting; the
-   app keeps ownership of the Grok and closes it.
-4. `ctx = RenderContext(app_context_store=store)`.
-5. `ctx.set_flush_poster(post)` where `post` queues onto the UI thread
+Start the app with the backend's `mount_root`. It creates the native host and
+the `AppContextStore`, runs updates on the Qt thread (Grip notifies from its
+async thread), reconciles the window after each update and mounts the root
+component:
+
+```python
+from grip_pyrolyze import install_grip_session
+from pyrolyze_qt6.native_host import mount_root
+
+model = GuideModel()
+root = mount_root(
+    guide_app,
+    model,
+    configure_store=lambda store: install_grip_session(
+        store, model.grok, main_presentation_context=model.main_context
+    ),
+)
+try:
+    root.host.exec()
+finally:
+    root.close()
+    model.close()
+```
+
+1. Build the model. It owns the `Grok`.
+2. Call `mount_root(component, *args, configure_store=...)`. Install the Grip
+   session in `configure_store`, which runs before the first render.
+   `main_presentation_context` defaults to the Grok's own, so it can be left
+   out when they are the same. The app keeps ownership of the Grok.
+3. Start any `QTimer`s for pushed sources, then run `root.host.exec()`.
+4. Shutdown: stop timers, `root.close()` (unmounts the tree, closes app
+   contexts and the window), then `grok.close()`.
+
+`mount_root` needs `pyrolyze-qt6` 0.1.2 or later. `pyrolyze_tk.native_host`
+has the same `mount_root` for Tk.
+
+### Custom wiring
+
+The demo wires the host by hand because its reconcile step also reconnects
+native editors and releases unmounted scopes. Do this only if you need a hook
+like that:
+
+1. `host = create_host()` (`pyrolyze_qt6.native_host`).
+2. `store = AppContextStore(host_app=host.app)`, then
+   `install_grip_session(store, model.grok)`.
+3. `ctx = RenderContext(app_context_store=store)`.
+4. `ctx.set_flush_poster(post)` where `post` queues onto the UI thread
    (demo `_UiFlushDispatcher`: `Signal` + `QueuedConnection`) and reconciles.
-6. Reconcile: `reconcile_window_content(host, ctx.committed_ui())`, reconnect
-   editors, release unmounted scopes.
-7. `ctx.mount(lambda: root._pyrolyze_meta._func(ctx, dirtyof(), runtime))`,
-   then reconcile.
-8. `QTimer`s for pushed sources.
-9. Shutdown: stop timers, `ctx.close_app_contexts()`, `grok.close()`; register
-   the cleanup as an `AppContextKey` so closing app contexts runs it.
+5. Reconcile: `reconcile_window_content(host, ctx.committed_ui())`, plus your
+   own steps.
+6. `ctx.mount(lambda: root._pyrolyze_meta._func(ctx, dirtyof(model=False), model))`,
+   then reconcile. Pass one `name=False` to `dirtyof` for each parameter of
+   the root component: the root's arguments never change, and an empty
+   `dirtyof()` marks them all as changed, so every re-render of the root
+   would also re-run the children that receive them.
+7. Shutdown: `ctx.close_app_contexts()`, `host.close()`, then
+   `grok.close()`.
 
 ## Testing
 
