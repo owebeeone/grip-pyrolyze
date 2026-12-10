@@ -6,6 +6,7 @@ import pyrolyze  # noqa: F401  # isort: skip
 from typing import Any
 
 from . import core as _core
+from .buffered_text import BufferedTextInput
 from .core import (
     GRIP_CONTEXT_KEY,
     GRIP_DEFAULT_REGISTRY,
@@ -28,6 +29,7 @@ def __getattr__(name: str) -> Any:
 
 
 __all__ = [
+    "BufferedTextInput",
     "GRIP_CONTEXT_KEY",
     "GRIP_DEFAULT_GROK",
     "GRIP_DEFAULT_REGISTRY",
