@@ -334,3 +334,31 @@ like that:
 | `DuplicateGrip` | grip name defined twice | define grips once in a shared module |
 | New state every render | contexts or taps created in a component | create them in the model |
 | Text field fights typing | controlled `text` during edit, or `textChanged` wired | `text=MISSING` while editing; wire `textEdited` |
+
+
+## Live theming with authored mounts
+
+The [themed panel example](../examples/themed_panel/panel.py) uses one
+`grip_pyrolyze.appearance.Theme` value for both Qt and Tk. Run it from the repository with a matching
+PyRolyze checkout and either native backend installed.
+
+```sh
+python -m examples.themed_panel qt
+python -m examples.themed_panel tk
+```
+
+Run with `PYROLYZE_RUNTIME_MODE=direct` or `PYROLYZE_RUNTIME_MODE=transactional`
+to select the runtime. Add `--check` to exercise the mounted demo and exit.
+
+The panel emits header, body, and footer widgets as siblings. Its caller uses
+the body by default and can send content to the title and footer by name.
+`ThemeModel` owns a Grip atom containing the active appearance parameters.
+**Larger title** edits one parameter and **Switch preset** replaces the theme.
+The routed counter keeps its count through both changes. A second panel uses
+native appearance.
+
+The shared fields are foreground and background colors and text size in points.
+Qt maps them to widget-scoped stylesheets. Tk uses widget properties for region
+backgrounds and label colors and text size. Its buttons use the shared text
+size and let the toolkit choose their colors. An app opts in by supplying theme
+data to the widgets it wants to style.
