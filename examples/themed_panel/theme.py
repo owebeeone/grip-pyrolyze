@@ -1,5 +1,6 @@
 """One theme value shared by the Qt and Tk adapters."""
 
+from collections.abc import Callable
 from dataclasses import replace
 
 from grip_core import Grip, Grok, create_atom_value_tap
@@ -23,7 +24,7 @@ NIGHT = Theme(
     Appearance("#1e293b", "#e2e8f0"),
     Appearance("#1e293b", "#f8fafc", 18),
     Appearance("#0f172a", "#e2e8f0"),
-    Appearance("#67e8f9", "#083344"),
+    Appearance("#67e8f9", "#083344", 13),
 )
 PANEL_THEME: Grip[Theme | None] = define_grip("ThemedPanel.Theme", value_type=Theme)
 
@@ -33,11 +34,16 @@ class ThemeModel:
         self.grok = Grok(GRIP_DEFAULT_REGISTRY)
         self.theme = DAY
         self.night = False
+        self.counter_lifetime: list[str] = []
         self.tap = create_atom_value_tap(PANEL_THEME, initial=self.theme)
         self.grok.main_home_context.register_tap(self.tap)
 
     def configure_store(self, store: AppContextStore) -> None:
         install_grip_session(store, self.grok)
+
+    def observe_counter(self) -> Callable[[], None]:
+        self.counter_lifetime.append("mount")
+        return lambda: self.counter_lifetime.append("cleanup")
 
     def switch_preset(self) -> None:
         self.night = not self.night

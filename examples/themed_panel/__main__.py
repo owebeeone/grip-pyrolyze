@@ -8,7 +8,7 @@ import pyrolyze  # Install the compiler import hook before importing the compone
 from .theme import DAY, NIGHT, ThemeModel
 
 
-def _check(root, backend: str) -> None:
+def _check(root, backend: str, model: ThemeModel) -> None:
     if backend == "qt":
         from PySide6.QtWidgets import QLabel, QPushButton
 
@@ -23,6 +23,21 @@ def _check(root, backend: str) -> None:
 
         def appearance(widget):
             return widget.styleSheet()
+
+        def body_of(widget):
+            return widget.parentWidget()
+
+        def children(region):
+            layout = region.layout()
+            return [layout.itemAt(index).widget() for index in range(layout.count())]
+
+        def check_surface(widget, region):
+            assert region.background in widget.styleSheet()
+
+        def check_button(widget, action):
+            assert action.background in widget.styleSheet()
+            assert action.foreground in widget.styleSheet()
+            assert f"{action.text_pt}pt" in widget.styleSheet()
     else:
         import tkinter as tk
         from _tkinter import DONT_WAIT
@@ -46,6 +61,18 @@ def _check(root, backend: str) -> None:
         def appearance(widget):
             return (widget.cget("background"), str(widget.cget("font")))
 
+        def body_of(widget):
+            return widget.master
+
+        def children(region):
+            return region.pack_slaves()
+
+        def check_surface(widget, region):
+            assert widget.cget("background") == region.background
+
+        def check_button(widget, action):
+            assert widget.tk.splitlist(widget.cget("font"))[-1] == str(action.text_pt)
+
     def settle(condition):
         deadline = monotonic() + 3
         while monotonic() < deadline:
@@ -62,17 +89,29 @@ def _check(root, backend: str) -> None:
             for value in (color, str(size))
         )
 
+    def check_body(items, count, theme):
+        button = items[f"Count {count}"]
+        body = body_of(button)
+        assert body_of(items["Main content"]) is body
+        assert children(body) == [items["Main content"], button]
+        check_surface(body, theme.body)
+        check_button(button, theme.action)
+        assert model.counter_lifetime == ["mount"]
+        return body
+
     initial = widgets()
+    first_body = check_body(initial, 0, DAY)
     peer_style = appearance(initial["Native appearance"])
     assert title_has(initial, DAY.heading.background, 18)
     press(initial["Count 0"])
     settle(lambda items: "Count 1" in items)
     press(widgets()["Larger title"])
     settle(lambda items: title_has(items, DAY.heading.background, 20))
+    assert check_body(widgets(), 1, DAY) is first_body
     press(widgets()["Switch preset"])
     settle(lambda items: title_has(items, NIGHT.heading.background, 18))
     final = widgets()
-    assert "Count 1" in final
+    assert check_body(final, 1, NIGHT) is first_body
     assert appearance(final["Native appearance"]) == peer_style
 
 
@@ -95,13 +134,15 @@ def main() -> None:
         root = mount_root(app, model, configure_store=model.configure_store)
         try:
             if options.check:
-                _check(root, options.backend)
+                _check(root, options.backend, model)
             elif options.backend == "qt":
                 root.host.exec()
             else:
                 root.host.run()
         finally:
             root.close()
+        if options.check:
+            assert model.counter_lifetime == ["mount", "cleanup"]
     finally:
         model.grok.close()
 

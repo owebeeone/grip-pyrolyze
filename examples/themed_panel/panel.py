@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from grip_pyrolyze import use_grip
 from grip_pyrolyze.appearance import Appearance, Theme
-from pyrolyze.api import ComponentRef, advertise_mount, mount, mount_key, pyrolyze, use_state
+from pyrolyze.api import ComponentRef, advertise_mount, mount, mount_key, pyrolyze, use_effect, use_state
 
 from .theme import PANEL_THEME, ThemeModel
 
@@ -30,9 +30,10 @@ def panel(widgets: Widgets, theme: Theme | None) -> None:
 
 
 @pyrolyze
-def counter(widgets: Widgets, appearance: Appearance | None) -> None:
+def counter(widgets: Widgets, appearance: Appearance | None, model: ThemeModel) -> None:
     button: ComponentRef[[str, Appearance | None, Callable[[], None]]] = widgets.button
     count, set_count = use_state(0)
+    use_effect(model.observe_counter, deps=())
     button(f"Count {count}", appearance, lambda: set_count(count + 1))
 
 
@@ -46,7 +47,7 @@ def themed_panel(widgets: Widgets, model: ThemeModel) -> None:
             label("Grip theme", theme.heading if theme else None)
             button("Larger title", theme.action if theme else None, model.enlarge_heading)
         label("Main content", theme.text if theme else None)
-        counter(widgets, theme.action if theme else None)
+        counter(widgets, theme.action if theme else None, model)
         with mount(mount_key("footer")):
             button("Switch preset", theme.action if theme else None, model.switch_preset)
 
