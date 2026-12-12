@@ -16,13 +16,10 @@ checks = [
     ["uv", "run", "--no-project", "--python", "3.12", "python", "scripts/check_release.py"],
 ]
 github_notes = """
-Connect a GRIP state graph to PyRolyze components. The bridge subscribes to
-grip values with `use_grip` and renders again when those values change.
-Use `install_grip_session` to share a graph across components and
-`push_grip_context` to render a subtree in a named child context.
-
-Install with `pip install grip-pyrolyze` on Python 3.12 or newer. This release
-requires the stable 0.1 series of GRIP for Python and PyRolyze.
+Grip PyRolyze {tag} adds a shared appearance schema for optional live
+theming. The panel example uses Grip state to switch presets and adjust
+heading size while retaining the counter. Use PyRolyze 0.1.4 with the
+updated Qt or Tk backend to run the authored container example.
 
 [User guide](https://github.com/owebeeone/grip-pyrolyze/blob/{tag}/docs/UserGuide.md)
 """
